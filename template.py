@@ -6,7 +6,48 @@ It features a persistent sidebar navigation and a two-column main workspace
 containing an interactive task manager, Daily Planner and a multi-line notebook.
 """
 
+from typing import TypedDict
+
 import flet as ft
+
+ACCENT = "#10B981"  # The accent is the same in both themes.
+
+
+class Task(TypedDict):
+    label: str
+    checked: bool
+
+
+def palette(is_dark: bool) -> dict[str, str]:
+    # Returns a set of colors for the current theme.
+    if is_dark:
+        return {
+            "page_bg": "#09090B",
+            "card_bg": "#121214",
+            "border": "white10",
+            "divider": "white10",
+            "text": "white",
+            "text_secondary": "white54",
+            "input_border": "white10",
+        }
+    return {
+        "page_bg": "#F4F4F5",
+        "card_bg": "#FFFFFF",
+        "border": "#E4E4E7",
+        "divider": "#E4E4E7",
+        "text": "#18181B",
+        "text_secondary": "#71717A",
+        "input_border": "#E4E4E7",
+    }
+
+
+def hover_lift(e):
+    """
+    Event handler triggered when hovering over interactive cards.
+    Slightly increases card scale to create a subtle 3D lift visual effect.
+    """
+    e.control.scale = 1.01 if e.data == "true" else 1.00
+    e.control.update()
 
 
 def main(page: ft.Page):
@@ -22,52 +63,19 @@ def main(page: ft.Page):
     page.title = "Workspace Planner"
     page.padding = 0  # Remove window borders/padding for edge-to-edge layout
     page.theme_mode = ft.ThemeMode.DARK  # Enforce dark theme
-    # page.bgcolor = "#09090B"  # Deep dark background color Zinc/Slate dark tone
 
     # States that need to be saved when Flat GUI rebuilding
-    tasks = [
+    tasks: list[Task] = [
         {"label": "Review weekly analytics report", "checked": True},
         {"label": "Draft project proposal", "checked": False},
         {"label": "Sync with design team", "checked": False},
     ]
     notes_text = ""  # The text of the notes to be saved when Flat GUI rebuilding
     refs = {}  # Links to live controls to read their values
-    new_task_input = None  # now visible from add_task
-    task_list = None       # now visible from add_task
-
-    ACCENT = "#10B981"  # The accent is the same in both themes.
-
-    def palette():
-        # Returns a set of colors for the current theme.
-        if page.theme_mode == ft.ThemeMode.DARK:
-            return {
-                "page_bg": "#09090B",
-                "card_bg": "#121214",
-                "border": "white10",
-                "divider": "white10",
-                "text": "white",
-                "text_secondary": "white54",
-                "input_border": "white10",
-            }
-        return {
-            "page_bg": "#F4F4F5",
-            "card_bg": "#FFFFFF",
-            "border": "#E4E4E7",
-            "divider": "#E4E4E7",
-            "text": "#18181B",
-            "text_secondary": "#71717A",
-            "input_border": "#E4E4E7",
-        }
+    new_task_input: ft.TextField | None = None  # now visible from add_task
+    task_list: ft.Column | None = None  # now visible from add_task
 
     # EVENT HANDLERS & CALLBACKS.
-
-    def hover_lift(e):
-        """
-        Event handler triggered when hovering over interactive cards.
-        Slightly increases card scale to create a subtle 3D lift visual effect.
-        """
-        e.control.scale = 1.01 if e.data == "true" else 1.00
-        e.control.update()
 
     def add_task(_):
         """
@@ -75,6 +83,8 @@ def main(page: ft.Page):
         Reads text input, appends a Checkbox widget to the task list, clears the input,
         and refreshes the UI page state.
         """
+        if new_task_input is None or task_list is None:
+            return
         if new_task_input.value:
             task_list.controls.append(
                 ft.Checkbox(
@@ -93,10 +103,11 @@ def main(page: ft.Page):
         if "notes" in refs:
             notes_text = refs["notes"].value or ""
         if "tasks" in refs:
-            tasks[:] = [
-                {"label": c.label, "checked": bool(c.value)}
+            new_tasks = [
+                Task(label=str(c.label or ""), checked=bool(c.value))
                 for c in refs["tasks"].controls
             ]
+            tasks[:] = new_tasks
 
         page.theme_mode = (
             ft.ThemeMode.LIGHT
@@ -108,12 +119,12 @@ def main(page: ft.Page):
     # Builds the interface
     def build():
         nonlocal new_task_input, task_list
-        c = palette()  # Returns a set of colors for the current theme.
+        c = palette(page.theme_mode == ft.ThemeMode.DARK)  # Returns a set of colors for the current theme.
 
         # DAILY PLANNER WIDGETS.
 
         # Input field for typing new tasks
-        new_task_input = ft.TextField(
+        task_input = ft.TextField(
             hint_text="What needs to be done?",
             expand=True,  # Fills available horizontal width in its row
             border_color=c["input_border"],  # "white10",
@@ -122,17 +133,18 @@ def main(page: ft.Page):
             border_radius=8,
             text_size=14,
         )
+        new_task_input = task_input
 
         # Dynamic vertical container storing the list of task Checkboxes
-        task_list = ft.Column(
+        task_column = ft.Column(
             scroll=ft.ScrollMode.AUTO,
-            controls=[
-                ft.Checkbox(
-                    label=t["label"], value=t["checked"], fill_color=ACCENT
-                )
-                for t in tasks
-            ],
+            controls=[],
         )
+        task_column.controls.extend(
+            ft.Checkbox(label=t["label"], value=t["checked"], fill_color=ACCENT)
+            for t in tasks
+        )
+        task_list = task_column
 
         notes_field = ft.TextField(
             multiline=True,
@@ -253,7 +265,7 @@ def main(page: ft.Page):
                     # Input controls row TextField + Submit Button
                     ft.Row(
                         controls=[
-                            new_task_input,
+                            task_input,
                             ft.IconButton(
                                 icon=ft.Icons.ADD_BOX,
                                 icon_color=ACCENT,
@@ -264,7 +276,7 @@ def main(page: ft.Page):
                     ),
                     ft.Divider(height=20, color="transparent"),
                     # Render the active task list
-                    task_list,
+                    task_column,
                 ]
             ),
         )
